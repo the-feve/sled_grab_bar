@@ -1,0 +1,18 @@
+# Handoff
+
+## Projects in this repo
+1. **Paracord grab handle** (2017 Pro RMK). See `README.md`. Done.
+2. **TPU knee pads** for the 2017 Pro RMK (AXYS) and 2013 RMK 600 (Pro-Ride). See `cad/knee_pads/README.md`.
+
+## Knee pads: current state
+- Model: `cad/knee_pads.py` (CadQuery). Check + paper templates: `cad/knee_pads_check.py`.
+- Sizes are guesses from Matt's tape-measure photos. Not yet fit-checked on the sleds.
+- All parts pass the print check.
+
+## Next
+- Matt prints paper templates and checks fit. Adjust `SLEDS` sizes from his feedback.
+- Matt prints infill coupons and picks an infill.
+- Possible later: back-side relief grooves if a pad must bend over a panel crease.
+
+## Setup
+`pip install cadquery matplotlib`
