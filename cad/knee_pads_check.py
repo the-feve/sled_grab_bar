@@ -67,8 +67,9 @@ def templates(path):
 
 
 if __name__ == "__main__":
-    ok = check("infill_test_coupon", kp.make_coupon())
+    ok = True
     for name, d in kp.SLEDS.items():
+        ok &= check(f"test_section_{name}_left", kp.make_test_section(d))
         for m in (False, True):
             ok &= check(f"knee_pad_{name}_{'right' if m else 'left'}", kp.make_pad(d, mirror=m))
     templates(os.path.join(os.path.dirname(os.path.abspath(__file__)),

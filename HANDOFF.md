@@ -14,7 +14,7 @@
 
 ## Next
 - Matt checks the new 1:1 PDF against his tracings. Adjust `SLEDS` points if off.
-- Matt prints infill coupons and picks an infill.
+- Matt prints the top-half test sections, checks contour on the sleds, picks an infill.
 - Possible later: back-side relief grooves if a pad must bend over a panel crease.
 
 ## Setup
