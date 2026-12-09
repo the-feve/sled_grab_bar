@@ -2,7 +2,7 @@
 TPU knee pads for the side panels (knee area) of two Polaris sleds.
   axys     - 2017 Pro RMK 800 (AXYS chassis)
   proride  - 2013 RMK 600 (Pro-Ride chassis)
-Outlines come from Matt's paper tracings of the LEFT knee panels
+Outlines: four simple sides (line or one arc) fitted to Matt's paper tracings of the LEFT knee panels
 (photo with tape measure, 2026-12-09, about +/-3% from photo scale).
 Print the paper templates (knee_pad_templates.pdf) and check the fit
 before printing TPU. Both fit a Snapmaker U1 bed (270 x 270 mm) whole.
@@ -13,51 +13,78 @@ Left pads are as traced (viewed from outside); right pads are mirrored.
 Run:  python3 cad/knee_pads.py   -> STL + STEP files in cad/knee_pads/
 """
 import math, os
-import numpy as np
-from scipy.interpolate import splprep, splev
 import cadquery as cq
 
 IN = 25.4
 THICK = 0.375 * IN       # pad thickness
 CORNER_R = 0.3 * IN      # corner radius after the inset
 INSET = 0.25 * IN        # footprint is this much smaller than the tracing, all round
-SMOOTH = 0.4             # spline smoothing, mm RMS off the traced outline
 CHAMFER = 3.0            # top edge chamfer (narrows upward: no overhang)
 GROOVE_W = 3.0           # optional grip grooves (off by default: plain solid)
 GROOVE_D = 1.5
 GROOVE_PITCH = 20.0
 
-# Traced LEFT-side outlines, inches, wide end at Y=0.
+# Traced LEFT-side outlines, inches, wide end at Y=0. Each pad has four
+# sides, in order round the pad. A side with 2 points is a straight line;
+# with 3 points it is one gentle arc through them (no wiggles possible).
+# Points are read from the tracings; all arcs bow outward.
 SLEDS = {
-    "axys": [  # 2017 Pro RMK 800, 4.1 x 10.2 in
-        (3.97, -0.05), (3.80, 0.00), (1.89, -0.10), (0.81, -0.22), (0.33, -0.34),
-        (0.10, -0.65), (0.00, -1.08), (0.00, -9.18), (0.05, -10.00), (0.30, -10.16),
-        (2.66, -9.94), (2.87, -9.87), (4.10, -0.30), (4.08, -0.13)],
-    "proride": [  # 2013 RMK 600, 4.65 x 9.5 in
-        (4.45, -0.16), (2.36, 0.00), (0.69, -0.02), (0.20, -0.08), (0.06, -0.18),
-        (0.00, -0.60), (0.00, -1.39), (0.22, -4.96), (0.63, -8.85), (0.74, -9.30),
-        (0.95, -9.47), (1.97, -9.53), (4.39, -9.35), (4.59, -9.22), (4.65, -8.92),
-        (4.65, -0.77), (4.60, -0.30)],
+    "axys": [  # 2017 Pro RMK 800
+        [(3.80, 0.00), (1.89, -0.10), (0.81, -0.22)],   # top (wide end)
+        [(0.00, -1.08), (0.00, -9.18)],                 # long side
+        [(0.30, -10.16), (2.66, -9.94)],                # bottom
+        [(2.87, -9.87), (4.10, -0.30)],                 # long side
+    ],
+    "proride": [  # 2013 RMK 600
+        [(4.45, -0.16), (2.36, 0.00), (0.69, -0.02)],   # top
+        [(0.00, -1.39), (0.22, -4.96), (0.63, -8.85)],  # long side
+        [(0.95, -9.47), (1.97, -9.53), (4.39, -9.35)],  # bottom
+        [(4.65, -8.92), (4.65, -0.77)],                 # long side
+    ],
 }
+BIG = 2000.0
 
 
-def outline(pts_in):
-    """Closed 2D outline (mm): tracing inset by INSET, corners rounded,
-    then fitted with one smooth periodic spline (no flat segments)."""
-    pts = [(x * IN, y * IN) for x, y in pts_in]
-    r = CORNER_R + INSET
-    w = (cq.Workplane("XY").polyline(pts).close()
-         .offset2D(-r, "intersection").offset2D(r - INSET, "arc")).val()
-    n = 400
-    xy = np.array([[v.x, v.y] for v in (w.positionAt(i / n) for i in range(n))])
-    tck, _ = splprep(xy.T, s=n * SMOOTH ** 2, per=1)
-    # re-sample evenly along the edge (about every 4 mm) and interpolate
-    d = np.array(splev(np.linspace(0, 1, 4001), tck)).T
-    arc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(d, axis=0).T))])
-    m = int(arc[-1] / 4)
-    idx = np.searchsorted(arc, np.linspace(0, arc[-1], m + 1)[:-1])
-    sp = [cq.Vector(float(a), float(b), 0) for a, b in d[idx]]
-    return cq.Workplane("XY").spline(sp, periodic=True).close()
+def _circle(a, b, c):
+    """Centre and radius of the circle through 3 points."""
+    (ax, ay), (bx, by), (cx, cy) = a, b, c
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-9:
+        return None
+    ux = ((ax**2 + ay**2) * (by - cy) + (bx**2 + by**2) * (cy - ay) + (cx**2 + cy**2) * (ay - by)) / d
+    uy = ((ax**2 + ay**2) * (cx - bx) + (bx**2 + by**2) * (ax - cx) + (cx**2 + cy**2) * (bx - ax)) / d
+    return (ux, uy), math.hypot(ax - ux, ay - uy)
+
+
+def region(sides, inset, h):
+    """Prism of height h: the pad outline shrunk by `inset` mm (sharp corners).
+    Built as the overlap of one half-plane or disc per side, so it is convex."""
+    sides = [[(x * IN, y * IN) for x, y in sd] for sd in sides]
+    allp = [p for sd in sides for p in sd]
+    cen = (sum(p[0] for p in allp) / len(allp), sum(p[1] for p in allp) / len(allp))
+    out = None
+    for sd in sides:
+        circ = _circle(*sd) if len(sd) == 3 else None
+        if circ:
+            (ux, uy), r = circ
+            r_ = r - inset
+            if r_ < math.hypot(cen[0] - ux, cen[1] - uy):
+                raise ValueError("arc bows inward; not supported")
+            piece = cq.Workplane("XY").center(ux, uy).circle(r_).extrude(h)
+        else:
+            (x1, y1), (x2, y2) = sd[0], sd[-1]
+            L = math.hypot(x2 - x1, y2 - y1)
+            nx, ny = (y2 - y1) / L, -(x2 - x1) / L          # unit normal
+            if (cen[0] - x1) * nx + (cen[1] - y1) * ny < 0:  # point it inward
+                nx, ny = -nx, -ny
+            ox, oy = x1 + nx * inset, y1 + ny * inset
+            tx, ty = -ny, nx
+            quad = [(ox + tx * BIG, oy + ty * BIG), (ox - tx * BIG, oy - ty * BIG),
+                    (ox - tx * BIG + nx * BIG, oy - ty * BIG + ny * BIG),
+                    (ox + tx * BIG + nx * BIG, oy + ty * BIG + ny * BIG)]
+            piece = cq.Workplane("XY").polyline(quad).close().extrude(h)
+        out = piece if out is None else out.intersect(piece)
+    return out
 
 
 def grip_cutter(w, L):
@@ -75,13 +102,13 @@ def grip_cutter(w, L):
     return cut
 
 
-def make_pad(pts_in, grip=False, mirror=False):
-    pad = outline(pts_in).extrude(THICK)
+def make_pad(sides, grip=False, mirror=False):
+    pad = region(sides, INSET, THICK).edges("|Z").fillet(CORNER_R)
     pad = pad.faces(">Z").edges().chamfer(CHAMFER)
     if grip:
         # keep grooves off the outer 12 mm so the edges stay solid
         bb = pad.val().BoundingBox()
-        keep = outline(pts_in).offset2D(-12).extrude(THICK + 2)
+        keep = region(sides, INSET + 12, THICK + 2)
         g = grip_cutter(bb.xlen, bb.ylen).translate((bb.xmin, bb.ymax, 0))
         pad = pad.cut(g.intersect(keep))
     if mirror:
