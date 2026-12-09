@@ -116,16 +116,16 @@ def make_pad(sides, grip=False, mirror=False):
     return pad
 
 
-def make_test_section(sides, keep=0.5):
-    """Top `keep` fraction of the pad's length (wide end, main knee contact):
-    a short test print to check the contour on the sled and try infills.
-    The cut end is square."""
-    pad = make_pad(sides)
-    bb = pad.val().BoundingBox()
+def make_test_section(sides, keep=0.5, mirror=False):
+    """Top `keep` fraction of the pad's length (wide end, main knee contact).
+    A finished short pad: same corner radius and top chamfer all round."""
+    bb = region(sides, INSET, THICK).val().BoundingBox()
     L = bb.ylen * keep
     box = (cq.Workplane("XY").center((bb.xmin + bb.xmax) / 2, bb.ymax - L / 2)
            .rect(bb.xlen + 2, L).extrude(THICK))
-    return pad.intersect(box)
+    sec = region(sides, INSET, THICK).intersect(box).edges("|Z").fillet(CORNER_R)
+    sec = sec.faces(">Z").edges().chamfer(CHAMFER)
+    return sec.mirror("YZ") if mirror else sec
 
 
 if __name__ == "__main__":
@@ -134,6 +134,7 @@ if __name__ == "__main__":
     parts = {}
     for name, d in SLEDS.items():
         parts[f"test_section_{name}_left"] = make_test_section(d)
+        parts[f"test_section_{name}_right"] = make_test_section(d, mirror=True)
         parts[f"knee_pad_{name}_left"] = make_pad(d)
         parts[f"knee_pad_{name}_right"] = make_pad(d, mirror=True)
     for name, p in parts.items():
