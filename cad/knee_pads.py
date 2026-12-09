@@ -116,21 +116,23 @@ def make_pad(sides, grip=False, mirror=False):
     return pad
 
 
-def make_coupon(size=3.0, grip=False):
-    """Infill test square, same thickness and grip as the pads."""
-    s = size * IN
-    c = (cq.Workplane("XY").rect(s, s).extrude(THICK)
-         .edges("|Z").fillet(6).faces(">Z").edges().chamfer(CHAMFER))
-    keep = cq.Workplane("XY").rect(s - 16, s - 16).extrude(THICK + 2)
-    g = grip_cutter(s, s).translate((-s / 2, s / 2, 0))
-    return c.cut(g.intersect(keep)) if grip else c
+def make_test_section(sides, keep=0.5):
+    """Middle `keep` fraction of the pad's length: a short test print to
+    check the contour on the sled and try infills. Cut ends are square."""
+    pad = make_pad(sides)
+    bb = pad.val().BoundingBox()
+    L = bb.ylen * keep
+    box = (cq.Workplane("XY").center((bb.xmin + bb.xmax) / 2, (bb.ymin + bb.ymax) / 2)
+           .rect(bb.xlen + 2, L).extrude(THICK))
+    return pad.intersect(box)
 
 
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "knee_pads")
     os.makedirs(out, exist_ok=True)
-    parts = {"infill_test_coupon": make_coupon()}
+    parts = {}
     for name, d in SLEDS.items():
+        parts[f"test_section_{name}_left"] = make_test_section(d)
         parts[f"knee_pad_{name}_left"] = make_pad(d)
         parts[f"knee_pad_{name}_right"] = make_pad(d, mirror=True)
     for name, p in parts.items():

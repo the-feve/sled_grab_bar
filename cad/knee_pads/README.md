@@ -12,7 +12,8 @@ Both pads fit a Snapmaker U1 bed (270 x 270 mm) in one piece.
 2. Lay the printout on your tracing. It should sit 0.25 in inside it all round.
 3. If a shape is off, move the side points in `SLEDS` in `cad/knee_pads.py` and run:
    `python3 cad/knee_pads.py && cd cad && python3 knee_pads_check.py`
-4. Print several `infill_test_coupon.stl` (3 x 3 in) with different infills. Push on them with your knee.
+4. Print `test_section_*_left.stl` (the middle 50% of each left pad). Hold it on the sled to check the contour.
+   Print a few with different infills and push on them with your knee.
 5. Print the pads with the infill you like. Stick them on with 3M VHB tape. Clean the panel with alcohol first.
 
 ## Files
@@ -20,13 +21,13 @@ Both pads fit a Snapmaker U1 bed (270 x 270 mm) in one piece.
 |---|---|
 | `knee_pad_axys_left/right` | 2017 Pro RMK 800: 3.56 x 9.63 in |
 | `knee_pad_proride_left/right` | 2013 RMK 600: 4.18 x 9.04 in |
-| `infill_test_coupon` | Same thickness, for infill tests |
+| `test_section_axys_left`, `test_section_proride_left` | Middle 50% of each left pad, for fit and infill tests |
 | `knee_pad_templates.pdf` | 1:1 paper outlines (left side; flip for right) |
 
 STL to slice, STEP to edit in CAD.
 
 ## TPU tips for the infill test
-- Keep these the same on every coupon: 2 walls, 3 top and 3 bottom layers. Change only infill.
+- Keep these the same on every test print: 2 walls, 3 top and 3 bottom layers. Change only infill.
 - A good spread to try: gyroid 10%, 15%, 25%; cubic 15%; lightning 10%.
 - Fewer walls and lower infill = softer. The top layers add a lot of stiffness at this thickness.
 - Print slow (about 20–30 mm/s), no retraction or very little.
