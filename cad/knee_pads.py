@@ -2,12 +2,14 @@
 TPU knee pads for the side panels (knee area) of two Polaris sleds.
   axys     - 2017 Pro RMK 800 (AXYS chassis)
   proride  - 2013 RMK 600 (Pro-Ride chassis)
-Sizes are first guesses from tape-measure photos. Print the paper
-templates (knee_pad_templates.pdf) and check the fit before printing TPU.
+Outlines come from Matt's paper tracings of the LEFT knee panels
+(photo with tape measure, 2026-12-09, about +/-3% from photo scale).
+Print the paper templates (knee_pad_templates.pdf) and check the fit
+before printing TPU. Both fit a Snapmaker U1 bed (270 x 270 mm) whole.
 
 Units mm. Pad lies flat, back on the bed (Z=0), grip face up.
-X = across the panel (0 = seat-side edge, straight).
-Y = along the panel (0 = top crease, minus = down toward the running board).
+X = across the panel, Y = along it (0 = wide end, minus = toward narrow end).
+Left pads are as traced (viewed from outside); right pads are mirrored.
 Run:  python3 cad/knee_pads.py   -> STL + STEP files in cad/knee_pads/
 """
 import math, os
@@ -15,24 +17,31 @@ import cadquery as cq
 
 IN = 25.4
 THICK = 0.375 * IN       # pad thickness
-CORNER_R = 0.75 * IN     # outline corner radius
+CORNER_R = 0.25 * IN     # rounds the traced corners
 CHAMFER = 3.0            # top edge chamfer (narrows upward: no overhang)
 GROOVE_W = 3.0           # grip grooves (diamond grid) on the top face
 GROOVE_D = 1.5
 GROOVE_PITCH = 20.0
 
-# Outline per sled: top width, bottom width, length (in). The seat-side
-# edge is straight; the outer (red panel) edge slants in toward the bottom.
+# Traced LEFT-side outlines, inches, wide end at Y=0.
 SLEDS = {
-    "axys":    dict(top_w=6.0, bot_w=5.0, length=9.5),
-    "proride": dict(top_w=6.0, bot_w=5.0, length=9.0),
+    "axys": [  # 2017 Pro RMK 800, 4.1 x 10.2 in
+        (3.97, -0.05), (3.80, 0.00), (1.89, -0.10), (0.81, -0.22), (0.33, -0.34),
+        (0.10, -0.65), (0.00, -1.08), (0.00, -9.18), (0.05, -10.00), (0.30, -10.16),
+        (2.66, -9.94), (2.87, -9.87), (4.10, -0.30), (4.08, -0.13)],
+    "proride": [  # 2013 RMK 600, 4.65 x 9.5 in
+        (4.45, -0.16), (2.36, 0.00), (0.69, -0.02), (0.20, -0.08), (0.06, -0.18),
+        (0.00, -0.60), (0.00, -1.39), (0.22, -4.96), (0.63, -8.85), (0.74, -9.30),
+        (0.95, -9.47), (1.97, -9.53), (4.39, -9.35), (4.59, -9.22), (4.65, -8.92),
+        (4.65, -0.77), (4.60, -0.30)],
 }
 
 
-def outline_pts(top_w, bot_w, length):
-    """Trapezoid corners (mm), right-hand pad, counter-clockwise."""
-    t, b, L = top_w * IN, bot_w * IN, length * IN
-    return [(0, -L), (b, -L), (t, 0), (0, 0)]
+def outline(pts_in):
+    """Closed 2D outline (mm) with the corners rounded to CORNER_R."""
+    pts = [(x * IN, y * IN) for x, y in pts_in]
+    return (cq.Workplane("XY").polyline(pts).close()
+            .offset2D(-CORNER_R, "intersection").offset2D(CORNER_R, "arc"))
 
 
 def grip_cutter(w, L):
@@ -50,17 +59,15 @@ def grip_cutter(w, L):
     return cut
 
 
-def make_pad(top_w, bot_w, length, grip=True, mirror=False):
-    pts = outline_pts(top_w, bot_w, length)
-    pad = cq.Workplane("XY").polyline(pts).close().extrude(THICK)
-    pad = pad.edges("|Z").fillet(CORNER_R)
+def make_pad(pts_in, grip=True, mirror=False):
+    pad = outline(pts_in).extrude(THICK)
     pad = pad.faces(">Z").edges().chamfer(CHAMFER)
     if grip:
         # keep grooves off the outer 12 mm so the edges stay solid
-        w, L = max(top_w, bot_w) * IN, length * IN
-        keep = (cq.Workplane("XY").polyline(pts).close().offset2D(-12)
-                .extrude(THICK + 2))
-        pad = pad.cut(grip_cutter(w, L).intersect(keep))
+        bb = pad.val().BoundingBox()
+        keep = outline(pts_in).offset2D(-12).extrude(THICK + 2)
+        g = grip_cutter(bb.xlen, bb.ylen).translate((bb.xmin, bb.ymax, 0))
+        pad = pad.cut(g.intersect(keep))
     if mirror:
         pad = pad.mirror("YZ")
     return pad
@@ -81,8 +88,8 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     parts = {"infill_test_coupon": make_coupon()}
     for name, d in SLEDS.items():
-        parts[f"knee_pad_{name}_right"] = make_pad(**d)
-        parts[f"knee_pad_{name}_left"] = make_pad(**d, mirror=True)
+        parts[f"knee_pad_{name}_left"] = make_pad(d)
+        parts[f"knee_pad_{name}_right"] = make_pad(d, mirror=True)
     for name, p in parts.items():
         cq.exporters.export(p, os.path.join(out, name + ".stl"), tolerance=0.05)
         cq.exporters.export(p, os.path.join(out, name + ".step"))

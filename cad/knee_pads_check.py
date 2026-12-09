@@ -1,6 +1,6 @@
 """
 Print check + 1:1 paper templates for the knee pads.
-Checks each part: one closed valid solid, thickness, fits the bed,
+Checks each part: one closed valid solid, thickness, fits the U1 bed,
 no downward-facing surface above the bed (no supports needed),
 grooves wide enough for a 0.4 mm nozzle.
 Run:  python3 cad/knee_pads_check.py   (exit code 1 on any failure)
@@ -9,7 +9,7 @@ import os, sys
 import cadquery as cq
 import knee_pads as kp
 
-BED = (300, 200)   # smallest bed we plan for (Snapmaker J1); A350 is bigger
+BED = (270, 270)   # Snapmaker U1
 NOZZLE = 0.4
 
 
@@ -47,22 +47,20 @@ def templates(path):
     from matplotlib.backends.backend_pdf import PdfPages
     with PdfPages(path) as pdf:
         for name, d in kp.SLEDS.items():
-            pad = kp.make_pad(**d, grip=False)
+            pad = kp.make_pad(d, grip=False)
             wire = pad.faces("<Z").val().outerWire()
             pts = [wire.positionAt(i / 400) for i in range(401)]
             fig = plt.figure(figsize=(8.5, 11))
             ax = fig.add_axes([0, 0, 1, 1])
             ax.set_xlim(0, 8.5); ax.set_ylim(0, 11); ax.axis("off")
-            ox, oy = 1.25, 10.25   # top-left of pad (seat edge, top crease)
+            ox, oy = 1.0, 10.6   # top-left of pad
             ax.plot([ox + p.x / 25.4 for p in pts], [oy + p.y / 25.4 for p in pts], "k-", lw=1)
             ax.add_patch(plt.Rectangle((6.5, 0.5), 1, 1, fill=False, lw=1))
             ax.text(6.5, 1.6, "1 in square:\nmeasure it", fontsize=8)
-            ax.text(ox, oy + 0.3, f"{name.upper()} knee pad, RIGHT side (flip paper for left)."
-                    f"  {d['top_w']} in top, {d['bot_w']} in bottom, {d['length']} in long",
-                    fontsize=9)
-            ax.text(ox + 0.1, oy - 0.5, "Top edge: toward handlebar crease\n"
-                    "Straight edge: seat side", fontsize=8)
-            ax.text(0.5, 0.3, "Print at 100% / Actual size. Cut out, tape on the panel, check fit.",
+            bb = pad.val().BoundingBox()
+            ax.text(6.0, 9.6, f"{name.upper()}\nLEFT pad as traced.\nFlip paper for right.\n"
+                    f"{bb.xlen/25.4:.2f} x {bb.ylen/25.4:.2f} in", fontsize=9)
+            ax.text(0.5, 0.15, "Print at 100% / Actual size. Cut out, tape on the panel, check fit.",
                     fontsize=8)
             pdf.savefig(fig); plt.close(fig)
     print("wrote", path)
@@ -72,7 +70,7 @@ if __name__ == "__main__":
     ok = check("infill_test_coupon", kp.make_coupon())
     for name, d in kp.SLEDS.items():
         for m in (False, True):
-            ok &= check(f"knee_pad_{name}_{'left' if m else 'right'}", kp.make_pad(**d, mirror=m))
+            ok &= check(f"knee_pad_{name}_{'right' if m else 'left'}", kp.make_pad(d, mirror=m))
     templates(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "knee_pads", "knee_pad_templates.pdf"))
     sys.exit(0 if ok else 1)

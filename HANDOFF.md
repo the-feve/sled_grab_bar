@@ -6,11 +6,12 @@
 
 ## Knee pads: current state
 - Model: `cad/knee_pads.py` (CadQuery). Check + paper templates: `cad/knee_pads_check.py`.
-- Sizes are guesses from Matt's tape-measure photos. Not yet fit-checked on the sleds.
+- Outlines from Matt's paper tracings of the left panels (photo, 2026-12-09). Right = mirror.
+- Printer: Snapmaker U1 (270 x 270 mm). Both pads fit whole, no split needed.
 - All parts pass the print check.
 
 ## Next
-- Matt prints paper templates and checks fit. Adjust `SLEDS` sizes from his feedback.
+- Matt checks the new 1:1 PDF against his tracings. Adjust `SLEDS` points if off.
 - Matt prints infill coupons and picks an infill.
 - Possible later: back-side relief grooves if a pad must bend over a panel crease.
 
