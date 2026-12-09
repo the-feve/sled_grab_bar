@@ -8,6 +8,7 @@
 - Model: `cad/knee_pads.py` (CadQuery). Check + paper templates: `cad/knee_pads_check.py`.
 - Outlines from Matt's paper tracings of the left panels (photo, 2026-12-09). Right = mirror.
 - Printer: Snapmaker U1 (270 x 270 mm). Both pads fit whole, no split needed.
+- Plain solids, no grip grooves (Matt, 2026-12-09). Grooves can come back with grip=True.
 - All parts pass the print check.
 
 ## Next

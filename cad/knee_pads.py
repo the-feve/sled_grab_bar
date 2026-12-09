@@ -19,7 +19,7 @@ IN = 25.4
 THICK = 0.375 * IN       # pad thickness
 CORNER_R = 0.25 * IN     # rounds the traced corners
 CHAMFER = 3.0            # top edge chamfer (narrows upward: no overhang)
-GROOVE_W = 3.0           # grip grooves (diamond grid) on the top face
+GROOVE_W = 3.0           # optional grip grooves (off by default: plain solid)
 GROOVE_D = 1.5
 GROOVE_PITCH = 20.0
 
@@ -59,7 +59,7 @@ def grip_cutter(w, L):
     return cut
 
 
-def make_pad(pts_in, grip=True, mirror=False):
+def make_pad(pts_in, grip=False, mirror=False):
     pad = outline(pts_in).extrude(THICK)
     pad = pad.faces(">Z").edges().chamfer(CHAMFER)
     if grip:
@@ -73,14 +73,14 @@ def make_pad(pts_in, grip=True, mirror=False):
     return pad
 
 
-def make_coupon(size=3.0):
+def make_coupon(size=3.0, grip=False):
     """Infill test square, same thickness and grip as the pads."""
     s = size * IN
     c = (cq.Workplane("XY").rect(s, s).extrude(THICK)
          .edges("|Z").fillet(6).faces(">Z").edges().chamfer(CHAMFER))
     keep = cq.Workplane("XY").rect(s - 16, s - 16).extrude(THICK + 2)
     g = grip_cutter(s, s).translate((-s / 2, s / 2, 0))
-    return c.cut(g.intersect(keep))
+    return c.cut(g.intersect(keep)) if grip else c
 
 
 if __name__ == "__main__":
