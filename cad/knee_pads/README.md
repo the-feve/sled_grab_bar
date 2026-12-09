@@ -12,7 +12,7 @@ Both pads fit a Snapmaker U1 bed (270 x 270 mm) in one piece.
 2. Lay the printout on your tracing. It should sit 0.25 in inside it all round.
 3. If a shape is off, move the side points in `SLEDS` in `cad/knee_pads.py` and run:
    `python3 cad/knee_pads.py && cd cad && python3 knee_pads_check.py`
-4. Print `test_section_*_left.stl` (the top half of each left pad, where your knee sits). Hold it on the sled to check the contour.
+4. Print `test_section_*_left.stl` (and `_right`) (the top half of each left pad, where your knee sits, with round corners and the same chamfer, so it can be used as a short pad). Hold it on the sled to check the contour.
    Print a few with different infills and push on them with your knee.
 5. Print the pads with the infill you like. Stick them on with 3M VHB tape. Clean the panel with alcohol first.
 
@@ -21,7 +21,7 @@ Both pads fit a Snapmaker U1 bed (270 x 270 mm) in one piece.
 |---|---|
 | `knee_pad_axys_left/right` | 2017 Pro RMK 800: 3.56 x 9.63 in |
 | `knee_pad_proride_left/right` | 2013 RMK 600: 4.18 x 9.04 in |
-| `test_section_axys_left`, `test_section_proride_left` | Top half of each left pad, for fit and infill tests |
+| `test_section_axys_left/right`, `test_section_proride_left/right` | Top half of each pad, finished edges: for fit and infill tests, or as short pads |
 | `knee_pad_templates.pdf` | 1:1 paper outlines (left side; flip for right) |
 
 STL to slice, STEP to edit in CAD.
