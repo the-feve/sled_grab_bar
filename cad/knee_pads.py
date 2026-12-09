@@ -117,12 +117,13 @@ def make_pad(sides, grip=False, mirror=False):
 
 
 def make_test_section(sides, keep=0.5):
-    """Middle `keep` fraction of the pad's length: a short test print to
-    check the contour on the sled and try infills. Cut ends are square."""
+    """Top `keep` fraction of the pad's length (wide end, main knee contact):
+    a short test print to check the contour on the sled and try infills.
+    The cut end is square."""
     pad = make_pad(sides)
     bb = pad.val().BoundingBox()
     L = bb.ylen * keep
-    box = (cq.Workplane("XY").center((bb.xmin + bb.xmax) / 2, (bb.ymin + bb.ymax) / 2)
+    box = (cq.Workplane("XY").center((bb.xmin + bb.xmax) / 2, bb.ymax - L / 2)
            .rect(bb.xlen + 2, L).extrude(THICK))
     return pad.intersect(box)
 
