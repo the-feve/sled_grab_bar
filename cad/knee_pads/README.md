@@ -4,12 +4,12 @@
 
 Plain solid flat pads, 0.375 in thick (no grip grooves; set softness with slicer infill), for the black knee panel between the red side panel and the seat.
 Outlines come from Matt's paper tracings of the **left** panels (2026-12-09).
-Right pads are mirror copies. Sizes are read from a photo, so expect about ±3%.
+Right pads are mirror copies. Each pad is 0.25 in smaller than the tracing all round, with a smooth spline edge. Sizes are read from a photo, so expect about ±3%.
 Both pads fit a Snapmaker U1 bed (270 x 270 mm) in one piece.
 
 ## Steps
 1. Print `knee_pad_templates.pdf` at **100% / Actual size**. Measure the 1 in square.
-2. Lay the printout on your tracing. The outlines should match.
+2. Lay the printout on your tracing. It should sit 0.25 in inside it all round.
 3. If a shape is off, change the points in `SLEDS` in `cad/knee_pads.py` and run:
    `python3 cad/knee_pads.py && cd cad && python3 knee_pads_check.py`
 4. Print several `infill_test_coupon.stl` (3 x 3 in) with different infills. Push on them with your knee.
@@ -18,8 +18,8 @@ Both pads fit a Snapmaker U1 bed (270 x 270 mm) in one piece.
 ## Files
 | File | What |
 |---|---|
-| `knee_pad_axys_left/right` | 2017 Pro RMK 800: 4.1 x 10.15 in |
-| `knee_pad_proride_left/right` | 2013 RMK 600: 4.65 x 9.53 in |
+| `knee_pad_axys_left/right` | 2017 Pro RMK 800: 3.58 x 9.63 in |
+| `knee_pad_proride_left/right` | 2013 RMK 600: 4.19 x 9.02 in |
 | `infill_test_coupon` | Same thickness, for infill tests |
 | `knee_pad_templates.pdf` | 1:1 paper outlines (left side; flip for right) |
 

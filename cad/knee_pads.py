@@ -13,11 +13,15 @@ Left pads are as traced (viewed from outside); right pads are mirrored.
 Run:  python3 cad/knee_pads.py   -> STL + STEP files in cad/knee_pads/
 """
 import math, os
+import numpy as np
+from scipy.interpolate import splprep, splev
 import cadquery as cq
 
 IN = 25.4
 THICK = 0.375 * IN       # pad thickness
-CORNER_R = 0.25 * IN     # rounds the traced corners
+CORNER_R = 0.3 * IN      # corner radius after the inset
+INSET = 0.25 * IN        # footprint is this much smaller than the tracing, all round
+SMOOTH = 0.4             # spline smoothing, mm RMS off the traced outline
 CHAMFER = 3.0            # top edge chamfer (narrows upward: no overhang)
 GROOVE_W = 3.0           # optional grip grooves (off by default: plain solid)
 GROOVE_D = 1.5
@@ -38,10 +42,22 @@ SLEDS = {
 
 
 def outline(pts_in):
-    """Closed 2D outline (mm) with the corners rounded to CORNER_R."""
+    """Closed 2D outline (mm): tracing inset by INSET, corners rounded,
+    then fitted with one smooth periodic spline (no flat segments)."""
     pts = [(x * IN, y * IN) for x, y in pts_in]
-    return (cq.Workplane("XY").polyline(pts).close()
-            .offset2D(-CORNER_R, "intersection").offset2D(CORNER_R, "arc"))
+    r = CORNER_R + INSET
+    w = (cq.Workplane("XY").polyline(pts).close()
+         .offset2D(-r, "intersection").offset2D(r - INSET, "arc")).val()
+    n = 400
+    xy = np.array([[v.x, v.y] for v in (w.positionAt(i / n) for i in range(n))])
+    tck, _ = splprep(xy.T, s=n * SMOOTH ** 2, per=1)
+    # re-sample evenly along the edge (about every 4 mm) and interpolate
+    d = np.array(splev(np.linspace(0, 1, 4001), tck)).T
+    arc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(d, axis=0).T))])
+    m = int(arc[-1] / 4)
+    idx = np.searchsorted(arc, np.linspace(0, arc[-1], m + 1)[:-1])
+    sp = [cq.Vector(float(a), float(b), 0) for a, b in d[idx]]
+    return cq.Workplane("XY").spline(sp, periodic=True).close()
 
 
 def grip_cutter(w, L):
@@ -91,6 +107,6 @@ if __name__ == "__main__":
         parts[f"knee_pad_{name}_left"] = make_pad(d)
         parts[f"knee_pad_{name}_right"] = make_pad(d, mirror=True)
     for name, p in parts.items():
-        cq.exporters.export(p, os.path.join(out, name + ".stl"), tolerance=0.05)
+        cq.exporters.export(p, os.path.join(out, name + ".stl"), tolerance=0.02, angularTolerance=0.05)
         cq.exporters.export(p, os.path.join(out, name + ".step"))
         print("wrote", name)
