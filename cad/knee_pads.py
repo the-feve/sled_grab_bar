@@ -121,10 +121,12 @@ def x_span(pad, y):
     return min(xs), max(xs)
 
 
-def logo_polys(kind, scale, cx, cy):
-    """Logo outlines in mm: list of (outer, holes), centred on (cx, cy)."""
+def logo_polys(kind, scale, cx, cy, rot=0.0):
+    """Logo outlines in mm: list of (outer, holes), centred on (cx, cy),
+    turned `rot` radians (counter-clockwise)."""
     d = json.load(open(LOGO_FILE))[kind]
-    f = lambda P: [(cx + x * scale, cy + y * scale) for x, y in P]
+    c, s_ = math.cos(rot), math.sin(rot)
+    f = lambda P: [(cx + (x * c - y * s_) * scale, cy + (x * s_ + y * c) * scale) for x, y in P]
     return [(f(s["outer"]), [f(h) for h in s["holes"]]) for s in d["shapes"]], d
 
 
@@ -135,7 +137,19 @@ def logo_layout(pad):
     ts = TEXT_W / d["text"]["w_px"]
     th = d["text"]["h_px"] * ts
     x0, x1 = x_span(pad, bb.ymax - TEXT_TOP - th / 2)
-    text = logo_polys("text", ts, (x0 + x1) / 2, bb.ymax - TEXT_TOP - th / 2)[0]
+    cx = (x0 + x1) / 2
+    # tilt the text to match the top edge: fit a line to the top edge over
+    # the text's width, then sit the text TEXT_TOP below it, square to it
+    w = pad.faces("<Z").val().outerWire()
+    top = [(v.x, v.y) for v in (w.positionAt(i / 2000) for i in range(2000))
+           if abs(v.x - cx) < TEXT_W / 2 and v.y > bb.ymax - 25]
+    n = len(top)
+    mx, my = sum(x for x, _ in top) / n, sum(y for _, y in top) / n
+    a = (sum((x - mx) * (y - my) for x, y in top) / sum((x - mx) ** 2 for x, _ in top))
+    rot = math.atan(a)
+    ex, ey = cx, my + a * (cx - mx)                       # top edge above the centre
+    off = TEXT_TOP + th / 2
+    text = logo_polys("text", ts, ex + math.sin(rot) * off, ey - math.cos(rot) * off, rot)[0]
     ym = (bb.ymax + bb.ymin) / 2
     x0, x1 = x_span(pad, ym)
     tree = logo_polys("tree", TREE_H / d["tree"]["h_px"], (x0 + x1) / 2, ym)[0]
@@ -165,7 +179,11 @@ def make_pad(name, mirror=False, logos=True):
         pad = pad.mirror("YZ")       # mirror the outline only, never the logos
     if logos:
         text, tree = logo_layout(pad)
-        pad = pad.cut(_cutter(text, TEXT_DEPTH)).cut(_cutter(tree, TREE_DEPTH, taper=45))
+        tc = _cutter(tree, TREE_DEPTH, taper=45)
+        bb = tc.val().BoundingBox()
+        cx = (bb.xmin + bb.xmax) / 2
+        tc = tc.union(tc.mirror("YZ", (cx, 0, 0)))   # trace is near-symmetric: make it exact
+        pad = pad.cut(_cutter(text, TEXT_DEPTH)).cut(tc)
     return pad
 
 
