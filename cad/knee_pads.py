@@ -7,22 +7,19 @@ Outlines: four simple sides (line or one arc) fitted to Matt's paper tracings of
 Print the paper templates (knee_pad_templates.pdf) and check the fit
 before printing TPU. Both fit a Snapmaker U1 bed (270 x 270 mm) whole.
 
-Units mm. Pad lies flat, back on the bed (Z=0), grip face up.
+Units mm. Pad lies flat, back on the bed (Z=0), top face up.
 X = across the panel, Y = along it (0 = wide end, minus = toward narrow end).
 Left pads are as traced (viewed from outside); right pads are mirrored.
 Run:  python3 cad/knee_pads.py   -> STL + STEP files in cad/knee_pads/
 """
-import math, os
+import json, math, os
 import cadquery as cq
 
 IN = 25.4
-THICK = 0.375 * IN       # pad thickness
+THICK = 0.625 * IN       # pad thickness (Matt, 2026-12-10)
 CORNER_R = 0.3 * IN      # corner radius after the inset
 INSET = 0.25 * IN        # footprint is this much smaller than the tracing, all round
 CHAMFER = 3.0            # top edge chamfer (narrows upward: no overhang)
-GROOVE_W = 3.0           # optional grip grooves (off by default: plain solid)
-GROOVE_D = 1.5
-GROOVE_PITCH = 20.0
 
 # Traced LEFT-side outlines, inches, wide end at Y=0. Each pad has four
 # sides, in order round the pad. A side with 2 points is a straight line;
@@ -44,6 +41,18 @@ SLEDS = {
 }
 BIG = 2000.0
 
+# Changes after the test prints (Matt, 2026-12-10):
+WIDEN = {"axys": [0, 0.375, 0, 0.375]}  # in, per side, outward: AXYS +0.75 in wide
+EXTRA_LEN = 2.5   # in: pad ends this far below the old half-length split line
+
+# Logos, cut into the top face. Text: plain 0.5 mm deep. Tree: 1 mm deep, 45 deg walls.
+LOGO_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logos", "qdw_logos.json")
+TEXT_W = 80.0     # mm, width of the QUIVER DESIGN WORKS logo
+TEXT_TOP = 12.0   # mm, gap from the pad's top edge to the top of the text
+TEXT_DEPTH = 0.5
+TREE_H = 75.0     # mm, height of the tree logo, centred on the pad
+TREE_DEPTH = 1.0
+
 
 def _circle(a, b, c):
     """Centre and radius of the circle through 3 points."""
@@ -58,12 +67,14 @@ def _circle(a, b, c):
 
 def region(sides, inset, h):
     """Prism of height h: the pad outline shrunk by `inset` mm (sharp corners).
-    Built as the overlap of one half-plane or disc per side, so it is convex."""
+    `inset` is one number or one per side. Built as the overlap of one
+    half-plane or disc per side, so it is convex."""
+    insets = inset if isinstance(inset, (list, tuple)) else [inset] * len(sides)
     sides = [[(x * IN, y * IN) for x, y in sd] for sd in sides]
     allp = [p for sd in sides for p in sd]
     cen = (sum(p[0] for p in allp) / len(allp), sum(p[1] for p in allp) / len(allp))
     out = None
-    for sd in sides:
+    for sd, inset in zip(sides, insets):
         circ = _circle(*sd) if len(sd) == 3 else None
         if circ:
             (ux, uy), r = circ
@@ -87,57 +98,82 @@ def region(sides, inset, h):
     return out
 
 
-def grip_cutter(w, L):
-    """Diamond grid of grooves covering a w x L box (y from -L to 0)."""
-    span = math.hypot(w, L) * 1.2
-    n = int(span / 2 / GROOVE_PITCH) + 1
-    pts = [(i * GROOVE_PITCH, 0) for i in range(-n, n + 1)]
+def body(name):
+    """Left pad outline as a prism: tracing inset (AXYS widened), cut off
+    EXTRA_LEN below the old half-length split, corners rounded, top chamfered."""
+    sides = SLEDS[name]
+    ins = [INSET - w * IN for w in WIDEN.get(name, [0] * len(sides))]
+    full = region(sides, ins, THICK)
+    bb = full.val().BoundingBox()
+    L = bb.ylen / 2 + EXTRA_LEN * IN
+    box = (cq.Workplane("XY").center((bb.xmin + bb.xmax) / 2, bb.ymax - L / 2)
+           .rect(bb.xlen + 2, L).extrude(THICK))
+    pad = full.intersect(box).edges("|Z").fillet(CORNER_R)
+    return pad.faces(">Z").edges().chamfer(CHAMFER)
+
+
+def x_span(pad, y):
+    """Left and right x of the pad's bottom outline at height y."""
+    w = pad.faces("<Z").val().outerWire()
+    pts = [w.positionAt(i / 2000) for i in range(2001)]
+    xs = [a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+          for a, b in zip(pts, pts[1:]) if (a.y - y) * (b.y - y) < 0]
+    return min(xs), max(xs)
+
+
+def logo_polys(kind, scale, cx, cy):
+    """Logo outlines in mm: list of (outer, holes), centred on (cx, cy)."""
+    d = json.load(open(LOGO_FILE))[kind]
+    f = lambda P: [(cx + x * scale, cy + y * scale) for x, y in P]
+    return [(f(s["outer"]), [f(h) for h in s["holes"]]) for s in d["shapes"]], d
+
+
+def logo_layout(pad):
+    """Where the two logos go on a pad (already mirrored if right side)."""
+    bb = pad.val().BoundingBox()
+    d = json.load(open(LOGO_FILE))
+    ts = TEXT_W / d["text"]["w_px"]
+    th = d["text"]["h_px"] * ts
+    x0, x1 = x_span(pad, bb.ymax - TEXT_TOP - th / 2)
+    text = logo_polys("text", ts, (x0 + x1) / 2, bb.ymax - TEXT_TOP - th / 2)[0]
+    ym = (bb.ymax + bb.ymin) / 2
+    x0, x1 = x_span(pad, ym)
+    tree = logo_polys("tree", TREE_H / d["tree"]["h_px"], (x0 + x1) / 2, ym)[0]
+    return text, tree
+
+
+def _cutter(polys, depth, taper=0):
     cut = None
-    for ang in (45, -45):
-        # one extrude for all parallel grooves: much faster than unions
-        g = (cq.Workplane("XY").workplane(offset=THICK - GROOVE_D)
-             .center(w / 2, -L / 2).transformed(rotate=(0, 0, ang))
-             .pushPoints(pts).rect(GROOVE_W, span).extrude(GROOVE_D + 1))
-        cut = g if cut is None else cut.union(g)
+    for outer, holes in polys:
+        z = THICK - depth
+        # tapered cut is built from the top face down so its walls slope inward
+        o = (cq.Workplane("XY").workplane(offset=THICK).polyline(outer).close()
+             .extrude(-depth, taper=taper)) if taper else \
+            cq.Workplane("XY").workplane(offset=z).polyline(outer).close().extrude(depth + 1)
+        for h in holes:
+            hs = (cq.Workplane("XY").workplane(offset=THICK).polyline(h).close()
+                  .extrude(-depth, taper=-taper)) if taper else \
+                cq.Workplane("XY").workplane(offset=z - 1).polyline(h).close().extrude(depth + 3)
+            o = o.cut(hs)
+        cut = o if cut is None else cut.union(o)
     return cut
 
 
-def make_pad(sides, grip=False, mirror=False):
-    pad = region(sides, INSET, THICK).edges("|Z").fillet(CORNER_R)
-    pad = pad.faces(">Z").edges().chamfer(CHAMFER)
-    if grip:
-        # keep grooves off the outer 12 mm so the edges stay solid
-        bb = pad.val().BoundingBox()
-        keep = region(sides, INSET + 12, THICK + 2)
-        g = grip_cutter(bb.xlen, bb.ylen).translate((bb.xmin, bb.ymax, 0))
-        pad = pad.cut(g.intersect(keep))
+def make_pad(name, mirror=False, logos=True):
+    pad = body(name)
     if mirror:
-        pad = pad.mirror("YZ")
+        pad = pad.mirror("YZ")       # mirror the outline only, never the logos
+    if logos:
+        text, tree = logo_layout(pad)
+        pad = pad.cut(_cutter(text, TEXT_DEPTH)).cut(_cutter(tree, TREE_DEPTH, taper=45))
     return pad
-
-
-def make_test_section(sides, keep=0.5, mirror=False):
-    """Top `keep` fraction of the pad's length (wide end, main knee contact).
-    A finished short pad: same corner radius and top chamfer all round."""
-    bb = region(sides, INSET, THICK).val().BoundingBox()
-    L = bb.ylen * keep
-    box = (cq.Workplane("XY").center((bb.xmin + bb.xmax) / 2, bb.ymax - L / 2)
-           .rect(bb.xlen + 2, L).extrude(THICK))
-    sec = region(sides, INSET, THICK).intersect(box).edges("|Z").fillet(CORNER_R)
-    sec = sec.faces(">Z").edges().chamfer(CHAMFER)
-    return sec.mirror("YZ") if mirror else sec
 
 
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "knee_pads")
     os.makedirs(out, exist_ok=True)
-    parts = {}
-    for name, d in SLEDS.items():
-        parts[f"test_section_{name}_left"] = make_test_section(d)
-        parts[f"test_section_{name}_right"] = make_test_section(d, mirror=True)
-        parts[f"knee_pad_{name}_left"] = make_pad(d)
-        parts[f"knee_pad_{name}_right"] = make_pad(d, mirror=True)
-    for name, p in parts.items():
-        cq.exporters.export(p, os.path.join(out, name + ".stl"), tolerance=0.02, angularTolerance=0.05)
-        cq.exporters.export(p, os.path.join(out, name + ".step"))
-        print("wrote", name)
+    for name in SLEDS:
+        for side, m in (("left", False), ("right", True)):
+            p = make_pad(name, mirror=m)
+            cq.exporters.export(p, os.path.join(out, f"knee_pad_{name}_{side}.step"))
+            print("wrote", name, side)
